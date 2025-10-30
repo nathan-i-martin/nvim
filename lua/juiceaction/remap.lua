@@ -14,23 +14,36 @@ vim.keymap.set("v", "<A-Down>", ":m '>+1<CR>gv=gv") -- Move selection down in Vi
 vim.keymap.set("v", "<A-Up>", ":m '<-2<CR>gv=gv") -- Move selection up in Visual mode
 
 -- Adds line jumping by quantities of n
---[[
-local lineMoveQuantity = tostring(10)
-vim.keymap.set("n", "<C-j>", lineMoveQuantity .. "j")
-vim.keymap.set("n", "<C-k>", lineMoveQuantity .. "k")
-vim.keymap.set("n", "<C-Up>", lineMoveQuantity .. "k")
-vim.keymap.set("n", "<C-Down>", lineMoveQuantity .. "j")
-vim.keymap.set("i", "<C-Up>", "<Esc>" .. lineMoveQuantity .. "ka")
-vim.keymap.set("i", "<C-Down>", "<Esc>" .. lineMoveQuantity .. "ja")
-]]
-vim.keymap.set("n", "<C-j>", ":call search('^\\s*$', 'W')<CR>")
-vim.keymap.set("n", "<C-k>", ":call search('^\\s*$', 'bW')<CR>")
-vim.keymap.set("i", "<C-j>", "<Esc>:call search('^\\s*$', 'W')<CR>a")
-vim.keymap.set("i", "<C-k>", "<Esc>:call search('^\\s*$', 'bW')<CR>a")
-vim.keymap.set("n", "<C-Down>", ":call search('^\\s*$', 'W')<CR>")
-vim.keymap.set("n", "<C-Up>", ":call search('^\\s*$', 'bW')<CR>")
-vim.keymap.set("i", "<C-Down>", "<Esc>:call search('^\\s*$', 'W')<CR>a")
-vim.keymap.set("i", "<C-Up>", "<Esc>:call search('^\\s*$', 'bW')<CR>a")
+local QUANTITY_TO_JUMP = 7
+local function move_lines(direction)
+    local delta = direction == "down" and QUANTITY_TO_JUMP or -QUANTITY_TO_JUMP
+    local current_line = vim.fn.line(".")
+    local target_line = math.max(1, math.min(vim.fn.line("$"), current_line + delta))
+    local current_col = vim.fn.col(".")
+
+    local mode = vim.fn.mode()
+
+    if mode == "n" then
+        -- Normal mode: just move the cursor
+        vim.api.nvim_win_set_cursor(0, { target_line, current_col - 1 })
+
+    elseif mode == "i" then
+        vim.cmd("stopinsert")
+        vim.api.nvim_win_set_cursor(0, { target_line, current_col - 1 })
+        vim.defer_fn(function()
+            vim.cmd("startinsert")
+        end, 20) -- 20ms delay
+
+    elseif mode:match("[vV]") then
+        -- Visual mode: move the cursor and extend selection
+        local move_cmd = direction == "down" and "10j" or "10k"
+        vim.cmd("normal! " .. move_cmd)
+    end
+end
+vim.keymap.set({ "n", "i", "v" }, "<C-Up>", function() move_lines("up") end, { silent = true })
+vim.keymap.set({ "n", "i", "v" }, "<C-Down>", function() move_lines("down") end, { silent = true })
+
+
 
 -- Returns to file directory
 vim.keymap.set("n", "<C-d>", ":Neotree filesystem toggle<CR>")

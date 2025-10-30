@@ -32,15 +32,39 @@ return {
         require("mason-lspconfig").setup({
             capabilities = vim.lsp.protocol.make_client_capabilities(),
             ensure_installed = {
+                "gopls",
+                "java-language-server",
+                "typescript-language-server",
+                "vscode-html-language-server",
+                "vscode-css-language-server",
+                "sql-language-server",
+                "markdown-oxide",
+                "lua-language-server",
             },
             handlers = {
-                function(server_name) -- default handler (optional)
+                function(server_name)
                     require("lspconfig")[server_name].setup {
                         capabilities = capabilities,
                         handlers = {
                             ["textDocument/hover"] = vim.lsp.with(vim.lsp.handlers.hover, { border = "rounded" }),
                             ["textDocument/codeAction"] = vim.lsp.with(vim.lsp.handlers.code_action, { border = "rounded" })
                         }
+                    }
+                end,
+
+                -- Custom setup for Go
+                ["gopls"] = function()
+                    require("lspconfig").gopls.setup {
+                        capabilities = capabilities,
+                        settings = {
+                            gopls = {
+                                analyses = {
+                                    unusedparams = true,
+                                    shadow = true,
+                                },
+                                staticcheck = true,
+                            },
+                        },
                     }
                 end,
             }
