@@ -1,5 +1,7 @@
 -- Java
 return {
-    cmd = { "java-language-server", "--stdio" },
-    filetypes = { "java" }
+  cmd = { "jdtls" },
+  filetypes = { "java" },
+  root_dir = require("lspconfig.util").root_pattern("gradlew", "pom.xml", ".git"),
 }
+
