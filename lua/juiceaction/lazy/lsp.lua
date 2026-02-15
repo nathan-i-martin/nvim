@@ -33,6 +33,7 @@ return {
             capabilities = vim.lsp.protocol.make_client_capabilities(),
             ensure_installed = {
                 "gopls",
+                "zls", -- zig
                 "java-language-server",
                 "typescript-language-server",
                 "vscode-html-language-server",
