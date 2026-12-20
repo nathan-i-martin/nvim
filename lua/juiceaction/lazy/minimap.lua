@@ -1,9 +1,11 @@
-return {
+return {}
+--[[return {
     'gorbit99/codewindow.nvim',
     config = function()
         local codewindow = require('codewindow')
         codewindow.setup({
-            auto_enable = true,
+            enabled = false,
+            --auto_enable = true,
             minimap_width = 20,
             use_treesitter = true,
             use_lsp = true,
@@ -29,4 +31,4 @@ return {
             end
         })
     end,
-}
+}]]

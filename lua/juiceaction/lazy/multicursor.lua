@@ -8,8 +8,8 @@ return {
         local set = vim.keymap.set
 
         -- Add or skip cursor above/below the main cursor.
-        set({"n", "x"}, "<C-A-up>", function() mc.lineAddCursor(-1) end)
-        set({"n", "x"}, "<C-A-down>", function() mc.lineAddCursor(1) end)
+        set({"n", "x"}, "<C-S-up>", function() mc.lineAddCursor(-1) end)
+        set({"n", "x"}, "<C-S-down>", function() mc.lineAddCursor(1) end)
 
         -- Mappings defined in a keymap layer only apply when there are
         -- multiple cursors. This lets you have overlapping mappings.
@@ -17,8 +17,8 @@ return {
             -- Delete the main cursor.
             layerSet({"n", "x"}, "<leader>x", mc.deleteCursor)
 
-            layerSet({"n", "x"}, "<A-right>", mc.nextCursor)
-            layerSet({"n", "x"}, "<A-left>", mc.prevCursor)
+            layerSet({"n", "x"}, "<C-S-right>", mc.nextCursor)
+            layerSet({"n", "x"}, "<C-S-left>", mc.prevCursor)
 
 
             -- Enable and clear cursors using escape.

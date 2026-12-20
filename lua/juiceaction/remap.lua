@@ -84,46 +84,130 @@ for i = 1, 10 do
     end, { noremap = true, silent = true })
 end
 
-local function refresh_picker(prompt_bufnr)
-    local new_buffers = {} -- Get updated buffer list
-    for i = 1, vim.fn.bufnr("$") do
-        if vim.fn.buflisted(i) == 1 then
-            table.insert(new_buffers, { name = vim.api.nvim_buf_get_name(i), bufnr = i })
+
+local function refresh_picker()
+    local new_buffers = {}
+
+    for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
+        if vim.api.nvim_buf_is_valid(bufnr)
+            and vim.fn.buflisted(bufnr) == 1 then
+
+            local name = vim.api.nvim_buf_get_name(bufnr)
+            local display = name ~= ""
+                and vim.fn.fnamemodify(name, ":~:.")
+                or "[No Name]"
+
+            table.insert(new_buffers, {
+                name = name,
+                display = display,
+                bufnr = bufnr,
+            })
         end
     end
 
-    -- Restart Telescope with updated buffers
     require("telescope.pickers").new({}, {
-        prompt_title = "Search Open Tabs",
+        prompt_title = "Search Open Buffers",
         finder = require("telescope.finders").new_table({
             results = new_buffers,
             entry_maker = function(entry)
                 return {
                     value = entry,
-                    display = entry.name,
-                    ordinal = entry.name,
-                    bufnr = entry.bufnr
+                    display = entry.display,
+                    ordinal = entry.name ~= ""
+                        and entry.name
+                        or entry.display,
+                    bufnr = entry.bufnr,
                 }
-            end
+            end,
         }),
         sorter = require("telescope.config").values.generic_sorter({}),
-        attach_mappings = function(new_prompt_bufnr, map)
-            -- Close selected buffer and refresh
-            map("i", "<Del>", function()
+
+        attach_mappings = function(prompt_bufnr, map)
+
+            local function select_buffer()
                 local selection = action_state.get_selected_entry()
-                if selection then
-                    vim.api.nvim_buf_delete(selection.bufnr, { force = true })
-                    refresh_picker(new_prompt_bufnr) -- Refresh after deletion
+                if not selection then return end
+
+                actions.close(prompt_bufnr)
+                vim.api.nvim_set_current_buf(selection.bufnr)
+            end
+
+            local function delete_buffer()
+                local selection = action_state.get_selected_entry()
+                if not selection then return end
+
+                local bufnr = selection.bufnr
+                local buffers = vim.api.nvim_list_bufs()
+                local current_index
+
+                for i, b in ipairs(buffers) do
+                    if b == bufnr then
+                        current_index = i
+                        break
+                    end
                 end
-            end)
+
+                -- Find the next listed buffer, preferring the one after this buffer
+                local next_buffer
+
+                if current_index then
+                    for i = current_index + 1, #buffers do
+                        if vim.api.nvim_buf_is_valid(buffers[i])
+                            and vim.fn.buflisted(buffers[i]) == 1
+                            and buffers[i] ~= bufnr then
+                            next_buffer = buffers[i]
+                            break
+                        end
+                    end
+
+                    -- If no next buffer exists, use the previous one
+                    if not next_buffer then
+                        for i = current_index - 1, 1, -1 do
+                            if vim.api.nvim_buf_is_valid(buffers[i])
+                                and vim.fn.buflisted(buffers[i]) == 1
+                                and buffers[i] ~= bufnr then
+                                next_buffer = buffers[i]
+                                break
+                            end
+                        end
+                    end
+                end
+
+                -- Switch away before deleting the current buffer
+                if bufnr == vim.api.nvim_get_current_buf() and next_buffer then
+                    vim.api.nvim_set_current_buf(next_buffer)
+                end
+
+                vim.api.nvim_buf_delete(bufnr, { force = true })
+
+                actions.close(prompt_bufnr)
+
+                if next_buffer then
+                    vim.schedule(refresh_picker)
+                else
+                    vim.schedule(function()
+                        vim.cmd("Neotree")
+                    end)
+                end
+            end
+
+
+            map("i", "<CR>", select_buffer)
+            map("n", "<CR>", select_buffer)
+
+            map("i", "<Del>", delete_buffer)
+            map("n", "<Del>", delete_buffer)
 
             return true
         end,
     }):find()
 end
-vim.keymap.set("n", "<A-`>", function()
-    refresh_picker(nil) -- Start picker initially
-end, { noremap = true, silent = true })
+
+vim.keymap.set("n", "<A-=>", refresh_picker, {
+    noremap = true,
+    silent = true,
+})
+
 
 
 
