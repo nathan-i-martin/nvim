@@ -54,7 +54,6 @@ vim.keymap.set("i", "<C-s>", vim.cmd.write)
 
 -- Telescope key bindings
 local telescope = require("telescope.builtin")
-vim.keymap.set("n","<C-p>", telescope.find_files, {})
 vim.keymap.set("n","<C-f>", telescope.live_grep, {})
 
 -- Git
@@ -75,8 +74,6 @@ vim.keymap.set("n", "<C-Right>", "w", { noremap = true, silent = true })
 local actions = require("telescope.actions")
 local action_state = require("telescope.actions.state")
 
-local bbye = require("barbar.bbye")
-
 -- Adds ALT-n-DELETE mappings for deleting tabs
 for i = 1, 10 do
     vim.keymap.set("n", "<A-" .. i .. ">", function()
@@ -85,8 +82,15 @@ for i = 1, 10 do
 end
 
 
-local function refresh_picker()
-    local new_buffers = {}
+
+
+local pickers = require("telescope.pickers")
+local finders = require("telescope.finders")
+local conf = require("telescope.config").values
+local make_entry = require("telescope.make_entry")
+
+local function get_buffer_finder()
+    local buffers = {}
 
     for _, bufnr in ipairs(vim.api.nvim_list_bufs()) do
         if vim.api.nvim_buf_is_valid(bufnr)
@@ -97,7 +101,7 @@ local function refresh_picker()
                 and vim.fn.fnamemodify(name, ":~:.")
                 or "[No Name]"
 
-            table.insert(new_buffers, {
+            table.insert(buffers, {
                 name = name,
                 display = display,
                 bufnr = bufnr,
@@ -105,95 +109,121 @@ local function refresh_picker()
         end
     end
 
-    require("telescope.pickers").new({}, {
-        prompt_title = "Search Open Buffers",
-        finder = require("telescope.finders").new_table({
-            results = new_buffers,
-            entry_maker = function(entry)
+    return finders.new_table({
+        results = buffers,
+        entry_maker = function(entry)
+            return {
+                value = entry,
+                display = entry.display,
+                ordinal = entry.name ~= ""
+                    and entry.name
+                    or entry.display,
+                bufnr = entry.bufnr,
+                path = entry.name,
+            }
+        end,
+    })
+end
+
+local function get_file_finder()
+    local command
+
+    if vim.fn.executable("rg") == 1 then
+        command = {
+            "rg",
+            "--files",
+            "--color",
+            "never",
+        }
+    elseif vim.fn.executable("fd") == 1 then
+        command = {
+            "fd",
+            "--type",
+            "f",
+            "--color",
+            "never",
+        }
+    else
+        command = {
+            "find",
+            ".",
+            "-type",
+            "f",
+        }
+    end
+
+    return finders.new_oneshot_job(command, {
+        cwd = vim.fn.getcwd(),
+        entry_maker = make_entry.gen_from_file({}),
+    })
+end
+
+local function refresh_picker()
+    local mode = "buffers"
+
+    pickers.new({}, {
+        prompt_title = "Buffers / Files",
+        finder = get_buffer_finder(),
+        sorter = conf.generic_sorter({}),
+        previewer = conf.file_previewer({}),
+
+        on_input_filter_cb = function(prompt)
+            local new_mode = prompt == ""
+                and "buffers"
+                or "files"
+
+            if new_mode == mode then
+                return {}
+            end
+
+            mode = new_mode
+
+            if mode == "buffers" then
                 return {
-                    value = entry,
-                    display = entry.display,
-                    ordinal = entry.name ~= ""
-                        and entry.name
-                        or entry.display,
-                    bufnr = entry.bufnr,
+                    updated_finder = get_buffer_finder(),
                 }
-            end,
-        }),
-        sorter = require("telescope.config").values.generic_sorter({}),
+            else
+                return {
+                    updated_finder = get_file_finder(),
+                }
+            end
+        end,
 
         attach_mappings = function(prompt_bufnr, map)
 
-            local function select_buffer()
+            local function select_entry()
                 local selection = action_state.get_selected_entry()
                 if not selection then return end
 
                 actions.close(prompt_bufnr)
-                vim.api.nvim_set_current_buf(selection.bufnr)
+
+                if selection.bufnr then
+                    vim.api.nvim_set_current_buf(selection.bufnr)
+                elseif selection.path then
+                    vim.cmd.edit(vim.fn.fnameescape(selection.path))
+                end
             end
 
             local function delete_buffer()
-                local selection = action_state.get_selected_entry()
-                if not selection then return end
+                if mode ~= "buffers" then return end
 
-                local bufnr = selection.bufnr
-                local buffers = vim.api.nvim_list_bufs()
-                local current_index
+                local picker = action_state.get_current_picker(prompt_bufnr)
 
-                for i, b in ipairs(buffers) do
-                    if b == bufnr then
-                        current_index = i
-                        break
-                    end
-                end
-
-                -- Find the next listed buffer, preferring the one after this buffer
-                local next_buffer
-
-                if current_index then
-                    for i = current_index + 1, #buffers do
-                        if vim.api.nvim_buf_is_valid(buffers[i])
-                            and vim.fn.buflisted(buffers[i]) == 1
-                            and buffers[i] ~= bufnr then
-                            next_buffer = buffers[i]
-                            break
-                        end
+                picker:delete_selection(function(entry)
+                    if not entry or not entry.bufnr then
+                        return false
                     end
 
-                    -- If no next buffer exists, use the previous one
-                    if not next_buffer then
-                        for i = current_index - 1, 1, -1 do
-                            if vim.api.nvim_buf_is_valid(buffers[i])
-                                and vim.fn.buflisted(buffers[i]) == 1
-                                and buffers[i] ~= bufnr then
-                                next_buffer = buffers[i]
-                                break
-                            end
-                        end
-                    end
-                end
+                    vim.api.nvim_buf_delete(entry.bufnr, {
+                        force = true,
+                    })
 
-                -- Switch away before deleting the current buffer
-                if bufnr == vim.api.nvim_get_current_buf() and next_buffer then
-                    vim.api.nvim_set_current_buf(next_buffer)
-                end
-
-                vim.api.nvim_buf_delete(bufnr, { force = true })
-
-                actions.close(prompt_bufnr)
-
-                if next_buffer then
-                    vim.schedule(refresh_picker)
-                else
-                    vim.schedule(function()
-                        vim.cmd("Neotree")
-                    end)
-                end
+                    return true
+                end)
             end
 
-
-            map("i", "<CR>", select_buffer)
-            map("n", "<CR>", select_buffer)
+            map("i", "<CR>", select_entry)
+            map("n", "<CR>", select_entry)
 
             map("i", "<Del>", delete_buffer)
             map("n", "<Del>", delete_buffer)
@@ -203,10 +233,12 @@ local function refresh_picker()
     }):find()
 end
 
-vim.keymap.set("n", "<A-=>", refresh_picker, {
+vim.keymap.set("n", "<C-p>", refresh_picker, {
     noremap = true,
     silent = true,
+    desc = "Search Buffers and Files",
 })
+
 
 
 
